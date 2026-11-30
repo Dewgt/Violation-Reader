@@ -1,0 +1,49 @@
+
+name: Build Violations EXE
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+
+    steps:
+      # ดาวน์โหลด Source Code
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      # เตรียม MSBuild สำหรับ C++
+      - name: Setup MSBuild
+        uses: microsoft/setup-msbuild@v3
+
+      # Compile C++ เป็น EXE
+      - name: Build C++ Project
+        run: msbuild .\Violations.slnx /m /p:Configuration=Release /p:Platform=x64
+
+      # รวบรวมไฟล์ EXE และ DLL
+      - name: Collect Build Files
+        shell: pwsh
+        run: |
+          $files = Get-ChildItem -Path . -Recurse -File -Filter *.exe |
+            Where-Object { $_.FullName -match '\\x64\\Release\\' }
+
+          if (-not $files) {
+            throw "ไม่พบ EXE ในโฟลเดอร์ x64\Release กรุณาตรวจสอบ Build Configuration"
+          }
+
+          New-Item -ItemType Directory -Force -Path publish | Out-Null
+
+          foreach ($file in $files) {
+            $dest = Join-Path "publish" $file.BaseName
+            New-Item -ItemType Directory -Force -Path $dest | Out-Null
+            Copy-Item -Path (Join-Path $file.DirectoryName '*') -Destination $dest -Recurse -Force
+          }
+
+      # อัปโหลดไฟล์ให้ดาวน์โหลด
+      - name: Upload EXE
+        uses: actions/upload-artifact@v4
+        with:
+          name: Violations-Windows-x64
+          path: publish/
